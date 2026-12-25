@@ -185,12 +185,20 @@ if toolkit.QT:
 
     got = []                                   # a second start talks to the first
     server = qt_app.listen(got.append)
+    notes = []
+
+    def send(args):
+        began = time.time()
+        notes.append((args, qt_app.send(args), round(time.time() - began, 2)))
+
     for args in (["--gust"], []):
-        sender = threading.Thread(target=qt_app.send, args=(args,))
+        sender = threading.Thread(target=send, args=(args,))
         sender.start()
-        pump(.7)
-        sender.join(5)
-    assert got == [["--gust"], []], got
+        end = time.time() + 10
+        while sender.is_alive() and time.time() < end:   # the running copy must keep working to answer
+            pump(.05)
+        pump(.2)
+    assert got == [["--gust"], []], (got, notes)
     server.close()
 
 with open(places.CONFIG, encoding="utf-8") as f:
@@ -210,6 +218,11 @@ if toolkit.QT:                                 # start, command and quit, as sep
     proc = subprocess.Popen(main)
     time.sleep(6)
     assert subprocess.run([*main, "--gust"], timeout=20).returncode == 0 and proc.poll() is None
+    for rolled in (True, False):               # starting again rolls up, then down
+        assert subprocess.run(main, timeout=20).returncode == 0
+        time.sleep(1)
+        with open(places.CONFIG, encoding="utf-8") as f:
+            assert json.load(f)["rolled"] is rolled
     assert subprocess.run([*main, "--quit"], timeout=20).returncode == 0
     assert proc.wait(10) == 0
 
