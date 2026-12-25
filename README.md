@@ -1,8 +1,18 @@
 # Desktop Charms
 
-Lucky charms that hang from the top edge of your screen, on Windows, Mac and Linux.
+**Lucky charms that hang from the top edge of your screen, on Windows, Mac and Linux.**
 
-![Evil eye, nimbu mirchi, temple bell, marigold garland, diya, wind chime, nazar battu and dreamcatcher](docs/charms.png)
+![Demo: clicking, dragging and blowing wind on the charms](docs/demo.webp)
+
+[Watch it as a video](docs/demo.mp4)
+
+Hang an evil eye, nimbu mirchi, temple bell, marigold garland, diya, wind chime, nazar battu or dreamcatcher above your work. They swing on real threads, bump into each other and ring. Click one and it does its own thing: the evil eye counts the buri nazar it has blocked, the nazar battu roars, and the dreamcatcher gives you a blessing.
+
+- **Always on the edge:** drag a charm anywhere along the top, or pull it down and let go.
+- **Out of your way:** let clicks pass through the charms, or roll them all up into a small tab.
+- **A little useful:** the bell can ring a timer or strike the hour, and the nimbu mirchi dries out over a week until you hang a fresh one.
+
+![All eight charms](docs/charms.png)
 
 ## Install
 
