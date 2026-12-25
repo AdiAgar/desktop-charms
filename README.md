@@ -1,0 +1,59 @@
+# Desktop Charms
+
+Lucky charms that hang from the top edge of your screen, on Windows, Mac and Linux.
+
+![Evil eye, nimbu mirchi, temple bell, marigold garland, diya, wind chime, nazar battu and dreamcatcher](docs/charms.png)
+
+## Install
+
+**Windows and Mac:** get the file for your computer from the [latest release](https://github.com/AdiAgar/desktop-charms/releases/latest).
+
+| Computer | File |
+|---|---|
+| Windows 10 or 11 (64-bit) | `DesktopCharms-Windows.exe` |
+| Mac with an M-series chip, macOS 14 or later | `DesktopCharms-Mac-Apple-Silicon.zip` |
+| Mac with an Intel chip, macOS 14 or later | `DesktopCharms-Mac-Intel.zip` |
+
+The apps are not signed with a paid developer certificate, so the first start shows a warning:
+
+- Windows: choose **More info**, then **Run anyway**.
+- Mac: try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+
+**Linux:** needs Python 3, GTK 3 and pycairo, which Ubuntu GNOME already ships.
+
+    git clone https://github.com/AdiAgar/desktop-charms
+    cd desktop-charms
+    ./charms.py            # start; run again to roll the charms up or down
+    ./charms.py --install  # add it to your app menu
+
+**From source on Windows or Mac:** `python -m pip install -r requirements.txt`, then `python charms.py`.
+
+## Use
+
+| Do this | What happens |
+|---|---|
+| Drag | Slides along the top edge; pull down and let go to bounce it |
+| Click | Each charm does its own thing |
+| Scroll on a charm | Shorter or longer thread |
+| Double-click the nimbu mirchi | Hangs a fresh one (it dries out over a week) |
+| Turn on Click-through (right-click menu) | Clicks go to the window behind; the gold bead at the top still drags, opens the menu, and turns it off with a click |
+| Right-click | Add or remove charms, size, timers, sound, breeze, hourly bell, start at login, roll up, quit |
+
+On Windows and Mac the same menu is on the evil eye in the system tray or menu bar. On a Mac the charms hang just below the menu bar.
+
+Commands: `--gust` blows wind, `--ring` rings the bell, `--click-through` turns click-through on or off, `--quit` quits.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `charms.py` | Starts the app |
+| `core.py` | Movement, clicks, timers and menu, the same everywhere |
+| `art.py`, `sound.py` | Draw the charms and make the sounds |
+| `gtk_app.py`, `bridge.py` | The Linux window |
+| `qt_app.py`, `qtcairo.py` | The Windows and Mac window |
+| `places.py` | Settings folders and start at login |
+
+Run the checks with `python3 tests/test_charms.py`. Pushing a tag such as `v1.0.1` builds the apps and publishes a release.
+
+The Windows and Mac apps include [Qt for Python](https://doc.qt.io/qtforpython-6/), used under the LGPL.
