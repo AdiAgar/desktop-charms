@@ -6,20 +6,23 @@ Lucky charms that hang from the top edge of your screen, on Windows, Mac and Lin
 
 ## Install
 
-**Windows and Mac:** get the file for your computer from the [latest release](https://github.com/AdiAgar/desktop-charms/releases/latest).
+Get the file for your computer from the [latest release](https://github.com/AdiAgar/desktop-charms/releases/latest).
 
 | Computer | File |
 |---|---|
 | Windows 10 or 11 (64-bit) | `DesktopCharms-Windows.exe` |
 | Mac with an M-series chip, macOS 14 or later | `DesktopCharms-Mac-Apple-Silicon.zip` |
 | Mac with an Intel chip, macOS 14 or later | `DesktopCharms-Mac-Intel.zip` |
+| Ubuntu or Debian | `DesktopCharms-Linux.deb` |
 
-The apps are not signed with a paid developer certificate, so the first start shows a warning:
+On Ubuntu or Debian, install it with `sudo apt install ./DesktopCharms-Linux.deb`, then open **Desktop Charms** from your apps or run `desktop-charms`. It is made for the GNOME desktop.
+
+The Windows and Mac apps are not signed with a paid developer certificate, so the first start shows a warning:
 
 - Windows: choose **More info**, then **Run anyway**.
 - Mac: try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
-**Linux:** needs Python 3, GTK 3 and pycairo, which Ubuntu GNOME already ships.
+**From source on Linux:** needs Python 3, GTK 3 and pycairo, which Ubuntu GNOME already ships.
 
     git clone https://github.com/AdiAgar/desktop-charms
     cd desktop-charms

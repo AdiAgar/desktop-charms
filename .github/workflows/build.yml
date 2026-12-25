@@ -72,9 +72,30 @@ jobs:
           path: DesktopCharms-*
           if-no-files-found: error
 
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Build and install
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) version="${GITHUB_REF_NAME#v}" ;; *) version="0.0.0" ;; esac
+          ./make_deb.sh "$version" DesktopCharms-Linux.deb
+          sudo apt-get install -y ./DesktopCharms-Linux.deb
+      - name: Test
+        run: xvfb-run -a /usr/bin/python3 tests/test_charms.py
+      - name: Start and quit the installed app
+        run: dbus-run-session -- xvfb-run -a bash tests/start_and_quit.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DesktopCharms-Linux
+          path: DesktopCharms-Linux.deb
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
