@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import traceback
 
@@ -184,9 +185,12 @@ if toolkit.QT:
 
     got = []                                   # a second start talks to the first
     server = qt_app.listen(got.append)
-    assert qt_app.send(["--gust"])
-    pump(.3)
-    assert got == [["--gust"]], got
+    for args in (["--gust"], []):
+        sender = threading.Thread(target=qt_app.send, args=(args,))
+        sender.start()
+        pump(.7)
+        sender.join(5)
+    assert got == [["--gust"], []], got
     server.close()
 
 with open(places.CONFIG, encoding="utf-8") as f:

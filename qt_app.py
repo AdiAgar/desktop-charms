@@ -289,8 +289,9 @@ def send(args):
     s.connectToServer(SERVER)
     if not s.waitForConnected(500):
         return False
-    s.write(("\n".join(args) + "\n").encode())
+    s.write(("\n".join(args) + "\n\n").encode())
     s.waitForBytesWritten(1000)
+    s.waitForReadyRead(3000)                   # Windows drops unread data if we hang up before the reply
     s.disconnectFromServer()
     if s.state() != QLocalSocket.LocalSocketState.UnconnectedState:
         s.waitForDisconnected(1000)
@@ -306,13 +307,16 @@ def listen(on_command):
 
     def connected():
         while s := server.nextPendingConnection():
-            def finished(s=s):
-                on_command(bytes(s.readAll()).decode("utf-8", "replace").split())
-                s.deleteLater()
-            if s.state() == QLocalSocket.LocalSocketState.ConnectedState:
-                s.disconnected.connect(finished)
-            else:
-                finished()
+            def read(s=s, got=bytearray()):  # defaults are made anew for each connection
+                done = b"\n\n" in got
+                got += bytes(s.readAll())
+                if b"\n\n" in got and not done:
+                    s.write(b"ok\n")
+                    s.flush()
+                    on_command(got.decode("utf-8", "replace").split())
+            s.readyRead.connect(read)
+            s.disconnected.connect(s.deleteLater)
+            read()                             # it may have arrived already
     server.newConnection.connect(connected)
     return server
 
