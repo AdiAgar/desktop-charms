@@ -7,12 +7,27 @@ import os
 import sys
 import tempfile
 import time
+import traceback
 
 TMP = tempfile.mkdtemp(prefix="charms-test-")
 for name in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"):
     os.environ[name] = TMP
 if sys.platform == "darwin":
     os.environ["HOME"] = TMP
+
+
+def report(kind, error, trace):
+    """Shows the failure on the GitHub build page, where the full log needs a sign-in."""
+    message = "".join(traceback.format_exception(kind, error, trace))
+    print(message, file=sys.stderr)
+    if "GITHUB_ACTIONS" in os.environ:
+        print("::error title=Test failed::" + message.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(1)
+
+
+sys.excepthook = report
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import toolkit
