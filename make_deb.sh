@@ -5,8 +5,9 @@ cd "$(dirname "$0")"
 mkdir -p build
 root=$(mktemp -d build/deb.XXXXXX)
 app="$root/usr/share/desktop-charms"
-mkdir -p "$app" "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications"
+mkdir -p "$app/gnome-extension" "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications"
 install -m 644 art.py bridge.py core.py gtk_app.py places.py sound.py toolkit.py README.md "$app"
+install -m 644 gnome-extension/* "$app/gnome-extension"
 install -m 755 charms.py "$app"
 ln -s ../share/desktop-charms/charms.py "$root/usr/bin/desktop-charms"
 cat > "$root/usr/share/applications/desktop-charms.desktop" <<END

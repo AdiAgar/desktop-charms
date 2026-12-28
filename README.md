@@ -32,6 +32,8 @@ The Windows and Mac apps are not signed with a paid developer certificate, so th
 - Windows: choose **More info**, then **Run anyway**.
 - Mac: try to open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 
+**To make the eyes follow your cursor on GNOME,** run `desktop-charms --follow-cursor` (or `./charms.py --follow-cursor` from source), then log out and back in once. GNOME hides the cursor from apps, so this adds a small extension that tells the charms, and nothing else, where the cursor is. It needs GNOME 45 or later. Windows and Mac don't need it.
+
 **From source on Linux:** needs Python 3, GTK 3 and pycairo, which Ubuntu GNOME already ships.
 
     git clone https://github.com/AdiAgar/desktop-charms
@@ -54,7 +56,7 @@ The Windows and Mac apps are not signed with a paid developer certificate, so th
 
 On Windows and Mac the same menu is on the evil eye in the system tray or menu bar. On a Mac the charms hang just below the menu bar.
 
-Commands: `--gust` blows wind, `--ring` rings the bell, `--click-through` turns click-through on or off, `--quit` quits.
+Commands: `--gust` blows wind, `--ring` rings the bell, `--click-through` turns click-through on or off, `--quit` quits. On GNOME, `--follow-cursor` sets up the eyes.
 
 ## Files
 
@@ -64,6 +66,7 @@ Commands: `--gust` blows wind, `--ring` rings the bell, `--click-through` turns 
 | `core.py` | Movement, clicks, timers and menu, the same everywhere |
 | `art.py`, `sound.py` | Draw the charms and make the sounds |
 | `gtk_app.py`, `bridge.py` | The Linux window |
+| `gnome-extension/` | Tells the Linux version where the cursor is |
 | `qt_app.py`, `qtcairo.py` | The Windows and Mac window |
 | `places.py` | Settings folders and start at login |
 

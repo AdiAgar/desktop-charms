@@ -1,0 +1,7 @@
+{
+  "uuid": "desktop-charms@AdiAgar.github.io",
+  "name": "Desktop Charms",
+  "description": "Lets the eyes of Desktop Charms follow your cursor. It tells only the charms where the cursor is, and only while they are running.",
+  "url": "https://github.com/AdiAgar/desktop-charms",
+  "shell-version": ["45", "46", "47", "48", "49", "50"]
+}

@@ -19,6 +19,7 @@ else:
     _config = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
     _cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache")
     _data = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local", "share")
+    EXTENSION = "desktop-charms@AdiAgar.github.io"
     LAUNCHER = os.path.join(_data, "applications", "desktop-charms.desktop")
 
 CONFIG = os.path.join(_config, NAME, "state.json")
@@ -48,6 +49,29 @@ def command():
 def desktop_entry():
     return ("[Desktop Entry]\nType=Application\nName=Desktop Charms\nComment=Lucky charms on the top edge of your screen\n"
             f'Exec=/usr/bin/python3 "{os.path.join(HERE, "charms.py")}"\nIcon=face-smile\nCategories=Utility;\n')
+
+
+def add_gnome_extension():
+    """Installs and turns on the small GNOME extension that tells the charms where the cursor is."""
+    from gi.repository import Gio
+    schemas = Gio.SettingsSchemaSource.get_default()
+    if not schemas or not schemas.lookup("org.gnome.shell", True):
+        print("This needs the GNOME desktop.", file=sys.stderr)
+        return 1
+    for name in ("metadata.json", "extension.js"):
+        with open(os.path.join(HERE, "gnome-extension", name), "rb") as f:
+            write(os.path.join(_data, "gnome-shell", "extensions", EXTENSION, name), f.read())
+    shell = Gio.Settings.new("org.gnome.shell")
+    on, off = shell.get_strv("enabled-extensions"), shell.get_strv("disabled-extensions")
+    if EXTENSION not in on:
+        shell.set_strv("enabled-extensions", [*on, EXTENSION])
+    if EXTENSION in off:
+        shell.set_strv("disabled-extensions", [e for e in off if e != EXTENSION])
+    Gio.Settings.sync()
+    print("Done. Log out and back in once, and the eyes will follow your cursor.")
+    if shell.get_boolean("disable-user-extensions"):
+        print("Extensions are turned off on this computer. Turn them on in the Extensions app.")
+    return 0
 
 
 def starts_at_login():

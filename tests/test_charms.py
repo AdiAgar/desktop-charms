@@ -212,6 +212,15 @@ if "CI" in os.environ and sys.platform in ("win32", "darwin"):   # never touches
     places.start_at_login(False)
     assert not places.starts_at_login()
 
+if not toolkit.QT:                             # the eyes follow what the GNOME extension reports
+    eye = next(c for c in strip.charms if c.kind == "eye")
+    for side in (0, 1):
+        strip.cursor_at(side, .5)
+        pump(.6)
+        assert (eye.s["look"][0] > .3) == bool(side), (side, eye.s["look"])
+    pump(1.6)
+    assert strip.pointer is None
+
 if toolkit.QT:                                 # the word on the nazar battu moves smoothly with its tongue
     from PySide6.QtGui import QImage, QPainter
     import qtcairo

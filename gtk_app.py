@@ -3,6 +3,7 @@ import os
 import shutil
 import signal
 import sys
+import time
 
 os.environ["GDK_BACKEND"] = "x11"  # native Wayland windows may not place themselves; XWayland ones may
 
@@ -15,7 +16,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 import bridge
 import sound
-from core import HEIGHT, Show
+from core import HEIGHT, WATCHERS, Show
 
 
 class Strip(Show, Gtk.Window):
@@ -24,6 +25,7 @@ class Strip(Show, Gtk.Window):
     def __init__(self, app):
         Gtk.Window.__init__(self, type=Gtk.WindowType.POPUP)
         self.app = app
+        self.forget = 0                        # timer that ends following a still cursor
         self.set_title("Desktop Charms")
         self.set_app_paintable(True)
         self.set_visual(self.get_screen().get_rgba_visual() or self.get_screen().get_system_visual())
@@ -51,7 +53,7 @@ class Strip(Show, Gtk.Window):
         if not mon:
             return
         g = mon.get_geometry()
-        self.width = g.width
+        self.width, self.screen_h = g.width, g.height
         self.h = min(HEIGHT, g.height)
         w, h, x = (44, 30, self.tab_at(g.width)) if self.tab else (g.width, self.h, 0)
         self.set_size_request(w, h)
@@ -119,6 +121,22 @@ class Strip(Show, Gtk.Window):
 
     def on_leave(self, *_):
         self.pointer = None
+
+    def cursor_at(self, x, y):
+        """The GNOME extension says where the cursor is, as a share of the main screen."""
+        if self.tab or self.press or not any(c.kind in WATCHERS for c in self.charms):
+            return
+        self.pointer = (x * self.width, y * self.screen_h)
+        if self.forget:
+            self.cancel(self.forget)
+        self.forget = self.later(1500, self.cursor_still)
+        if time.monotonic() - self.last > .03:
+            self.wake()
+
+    def cursor_still(self):
+        self.forget = 0
+        if not self.press:
+            self.pointer = None
 
     def on_scroll(self, _w, e):
         ok, _dx, dy = e.get_scroll_deltas()
@@ -194,6 +212,9 @@ class App(Gtk.Application):
         if first:
             sound.start()
             self.strip = Strip(self)
+            self.get_dbus_connection().signal_subscribe(
+                "org.gnome.Shell", "in.fun.DesktopCharms", "Cursor", "/in/fun/DesktopCharms", None,
+                Gio.DBusSignalFlags.NONE, lambda *a: self.strip.cursor_at(*a[5].unpack()))
             self.hold()
         self.strip.command(args, first)
         return 0
