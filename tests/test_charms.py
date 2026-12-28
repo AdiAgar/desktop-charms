@@ -266,9 +266,23 @@ strip.dialog.reject() if toolkit.QT else strip.dialog.response(Gtk.ResponseType.
 pump(.2)
 assert len(got) == 1 and strip.dialog is None
 file = own.path(framed.own["sound"])
-play_own(file)
-pump(.8)
-assert file not in sound.FAILED and file not in sound._playing
+sound.build()
+
+
+def plays(path):
+    play_own(path, .3)
+    end = time.time() + sound.LONGEST + 5
+    while path in sound._playing and time.time() < end:
+        pump(.1)
+    assert path not in sound._playing, "the sound never ended"
+    return path not in sound.FAILED
+
+
+# build machines may have no sound, so compare with a sound we know is good
+usual, mine = plays(os.path.join(places.SOUNDS, "pop.wav")), plays(file)
+assert usual == mine, (usual, mine)
+if not usual:
+    print("::notice title=Sound::this computer has no working sound, so nothing was heard")
 for width in (1, 2, 3, 4):                     # WAV files with 8 to 32 bits come out the same
     loud = [0, 100, -100, 50]
     raw = b"".join((v + 128).to_bytes(1, "little") if width == 1 else (v << 8 * (width - 1)).to_bytes(width, "little", signed=True)
