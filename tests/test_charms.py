@@ -212,6 +212,34 @@ if "CI" in os.environ and sys.platform in ("win32", "darwin"):   # never touches
     places.start_at_login(False)
     assert not places.starts_at_login()
 
+if toolkit.QT:                                 # the word on the nazar battu moves smoothly with its tongue
+    from PySide6.QtGui import QImage, QPainter
+    import qtcairo
+
+    def word_centre(i):
+        """Where the word's centre is on the turning charm, which should be the same for every i."""
+        image = QImage(80, 80, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        ctx = qtcairo.Context(painter)
+        x, turn = 40 + i * .05, i * .002
+        ctx.translate(x, 40)
+        ctx.rotate(turn)
+        ctx.scale(.5, .5)
+        toolkit.text.fit(ctx, "हाय", 80, 46, (1, 1, 1))
+        painter.end()
+        data, line = bytes(image.constBits()), image.bytesPerLine()
+        ink = [(px, py, data[py * line + px * 4 + 3]) for py in range(80) for px in range(80)]
+        total = sum(v for _, _, v in ink)
+        assert total > 0, "the word was not drawn"
+        dx = sum(px * v for px, _, v in ink) / total + .5 - x
+        dy = sum(py * v for _, py, v in ink) / total + .5 - 40
+        return complex(dx, dy) * complex(core.math.cos(turn), -core.math.sin(turn))
+
+    centres = [word_centre(i) for i in range(60)]
+    jump = max(abs(b - a) for a, b in zip(centres, centres[1:]))
+    assert jump < .08, f"the word jumps by {jump:.2f} pixels"
+
 if toolkit.QT:                                 # start, command and quit, as separate programs
     import subprocess
     main = [sys.executable, os.path.join(places.HERE, "charms.py")]

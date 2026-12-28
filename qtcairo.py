@@ -1,10 +1,11 @@
 """The part of the cairo drawing API that the charms use, drawn with Qt.
 
 As in cairo, changing the scale or rotation does not move path points already added."""
+import functools
 import math
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen,
+from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
                            QRadialGradient, QTextLayout, QTextOption, QTransform)
 
 LINE_CAP_ROUND = Qt.PenCapStyle.RoundCap
@@ -202,16 +203,27 @@ def show(c, lay, x, y):
     c.new_path()
 
 
-def fit(c, string, w, h, col):
-    """Draws bold text centred on (0, 0), as large as fits in w by h."""
+@functools.lru_cache(maxsize=32)
+def outline(string):
+    """The shape of some bold text, centred on (0, 0)."""
     font = QFont()
     font.setPixelSize(64)
     font.setBold(True)
-    ink = QFontMetricsF(font).tightBoundingRect(string)
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
+    path = QPainterPath()
+    path.addText(0, 0, font, string)
+    path.setFillRule(Qt.FillRule.WindingFill)
+    return path.translated(-path.boundingRect().center())
+
+
+def fit(c, string, w, h, col):
+    """Draws bold text centred on (0, 0), as large as fits in w by h.
+
+    It is filled as a shape: drawText moves letters to whole pixels, so they jitter as a charm swings."""
+    path = outline(string)
+    ink = path.boundingRect()
     k = min(w / max(1, ink.width()), h / max(1, ink.height()))
     c.scale(k, k)
     c.set_source_rgb(*col)
-    c.p.setWorldTransform(c.m * c.base)
-    c.p.setPen(QPen(c.brush.color()))
-    c.p.setFont(font)
-    c.p.drawText(QPointF(-ink.x() - ink.width() / 2, -ink.y() - ink.height() / 2), string)
+    c._aim()
+    c.p.fillPath(path, c._brush())
