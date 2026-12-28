@@ -266,11 +266,28 @@ strip.dialog.reject() if toolkit.QT else strip.dialog.response(Gtk.ResponseType.
 pump(.2)
 assert len(got) == 1 and strip.dialog is None
 file = own.path(framed.own["sound"])
-if places.WIN:                                 # Windows' own player opens our copy
-    sound.play_media(file, .3)
-else:
-    play_own(file)
-    pump(.6)
+play_own(file)
+pump(.8)
+assert file not in sound.FAILED and file not in sound._playing
+for width in (1, 2, 3, 4):                     # WAV files with 8 to 32 bits come out the same
+    loud = [0, 100, -100, 50]
+    raw = b"".join((v + 128).to_bytes(1, "little") if width == 1 else (v << 8 * (width - 1)).to_bytes(width, "little", signed=True)
+                   for v in loud)
+    with wave.open(os.path.join(TMP, "bits.wav"), "wb") as f:
+        f.setparams((2, width, 44100, 0, "NONE", ""))
+        f.writeframes(raw)
+    channels, rate, samples = sound.read_wav(os.path.join(TMP, "bits.wav"), 10)
+    assert (channels, rate, list(samples)) == (2, 44100, [v << 8 for v in loud]), (width, samples)
+if places.WIN:                                 # Windows' own player, used for MP3, needs a sound device
+    import ctypes
+    devices = ctypes.WinDLL("winmm").waveOutGetNumDevs()
+    try:
+        sound.play_media(file, .3)
+        result = "worked"
+    except OSError as e:
+        assert not devices, e
+        result = str(e)
+    print(f"::notice title=MP3 player::{devices} sound devices; {result}")
 for q in (chime, framed, clear):
     strip.remove_charm(q)
 pump(.3)

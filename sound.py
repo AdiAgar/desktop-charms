@@ -99,6 +99,18 @@ def start():
     threading.Thread(target=build, daemon=True).start()
 
 
+def read_wav(path, longest):
+    """Channels, rate and 16-bit samples of a WAV file, which may use 8, 16, 24 or 32 bits."""
+    with wave.open(path, "rb") as w:
+        channels, width, rate = w.getnchannels(), w.getsampwidth(), w.getframerate()
+        raw = w.readframes(min(w.getnframes(), int(rate * longest)))
+    if width == 1:                             # 8-bit samples have no sign
+        return channels, rate, [(b - 128) << 8 for b in raw]
+    top = bytearray(len(raw) // width * 2)     # the two highest bytes of each sample
+    top[0::2], top[1::2] = raw[width - 2::width], raw[width - 1::width]
+    return channels, rate, struct.unpack(f"<{len(top) // 2}h", top)
+
+
 def play_windows(path, vol):
     """Windows mixes every open waveOut device, so sounds can overlap (winsound plays only one)."""
     import ctypes as C
@@ -113,16 +125,14 @@ def play_windows(path, vol):
         _fields_ = [("data", C.c_void_p), ("length", W.DWORD), ("recorded", W.DWORD), ("user", C.c_size_t),
                     ("flags", W.DWORD), ("loops", W.DWORD), ("next", C.c_void_p), ("reserved", C.c_size_t)]
 
-    with wave.open(path, "rb") as w:
-        n = w.getnframes()
-        samples = struct.unpack(f"<{n}h", w.readframes(n))
-    data = struct.pack(f"<{n}h", *(int(v * vol) for v in samples))
+    channels, rate, samples = read_wav(path, LONGEST)
+    data = struct.pack(f"<{len(samples)}h", *(int(v * vol) for v in samples))
     mm, dev = C.WinDLL("winmm"), C.c_void_p()
     mm.waveOutOpen.argtypes = [C.c_void_p, W.UINT, C.c_void_p, C.c_size_t, C.c_size_t, W.DWORD]
     for f in (mm.waveOutPrepareHeader, mm.waveOutWrite, mm.waveOutUnprepareHeader):
         f.argtypes = [C.c_void_p, C.c_void_p, W.UINT]
     mm.waveOutReset.argtypes = mm.waveOutClose.argtypes = [C.c_void_p]
-    fmt = Format(1, 1, RATE, RATE * 2, 2, 16, 0)
+    fmt = Format(1, channels, rate, rate * channels * 2, channels * 2, 16, 0)
     if mm.waveOutOpen(C.byref(dev), 0xFFFFFFFF, C.byref(fmt), 0, 0, 0):
         return                                 # no sound device
     buf = C.create_string_buffer(data, len(data))
@@ -131,7 +141,7 @@ def play_windows(path, vol):
     try:
         if mm.waveOutPrepareHeader(dev, C.byref(head), size) == 0:
             if mm.waveOutWrite(dev, C.byref(head), size) == 0:
-                end = time.monotonic() + n / RATE + 2
+                end = time.monotonic() + len(samples) / channels / rate + 2
                 while not head.flags & 1 and time.monotonic() < end:
                     time.sleep(.05)
             mm.waveOutReset(dev)               # the buffer must be free before it goes away
@@ -177,7 +187,7 @@ def play(name, vol=.7):
 
 
 def play_media(path, vol):
-    """Windows' own player, which reads more kinds of file than play_windows."""
+    """Windows' own player, for MP3 and unusual WAV files."""
     import ctypes as C
     mci = C.WinDLL("winmm").mciSendStringW
     mci.argtypes = [C.c_wchar_p, C.c_wchar_p, C.c_uint, C.c_void_p]
@@ -204,7 +214,10 @@ def play_own(path, vol=.7):
     def run():
         try:
             if places.WIN:
-                play_media(path, vol)
+                try:
+                    play_windows(path, vol)
+                except (wave.Error, EOFError):
+                    play_media(path, vol)
             elif PLAYER:
                 level = ["-v", f"{vol:.2f}"] if places.MAC else [f"--volume={int(65536 * vol)}"]
                 subprocess.run([PLAYER, *level, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
