@@ -25,6 +25,7 @@ class Strip(Show, Gtk.Window):
     def __init__(self, app):
         Gtk.Window.__init__(self, type=Gtk.WindowType.POPUP)
         self.app = app
+        self.dialog = None
         self.forget = 0                        # timer that ends following a still cursor
         self.set_title("Desktop Charms")
         self.set_app_paintable(True)
@@ -85,6 +86,40 @@ class Strip(Show, Gtk.Window):
         if shutil.which("notify-send"):
             Gio.Subprocess.new(["notify-send", "-a", "Desktop Charms", "Desktop Charms", message],
                                Gio.SubprocessFlags.STDERR_SILENCE)
+
+    def ask_file(self, title, kind, endings, done):
+        d = Gtk.FileChooserDialog(title=title, action=Gtk.FileChooserAction.OPEN)
+        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.ACCEPT)
+        some = Gtk.FileFilter()
+        some.set_name(kind)
+        for e in endings:
+            some.add_pattern("*." + "".join(f"[{ch}{ch.upper()}]" if ch.isalpha() else ch for ch in e))
+        d.add_filter(some)
+        self.show_dialog(d, d.get_filename, done)
+
+    def ask_text(self, title, value, done):
+        d = Gtk.Dialog(title=title)
+        d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Save", Gtk.ResponseType.ACCEPT)
+        entry = Gtk.Entry(text=value, activates_default=True, width_chars=32, margin=16)
+        d.get_content_area().add(entry)
+        self.show_dialog(d, entry.get_text, done)
+
+    def show_dialog(self, d, answer, done):
+        if self.dialog:
+            self.dialog.destroy()
+        self.dialog = d
+
+        def closed(_d, response):
+            value = answer() if response == Gtk.ResponseType.ACCEPT else None
+            self.dialog = None
+            d.destroy()
+            if value is not None:
+                done(value)
+        d.connect("response", closed)
+        d.set_default_response(Gtk.ResponseType.ACCEPT)
+        d.set_position(Gtk.WindowPosition.CENTER)
+        d.show_all()
+        d.present_with_time(Gtk.get_current_event_time())
 
     def quit(self):
         self.app.quit()

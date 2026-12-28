@@ -15,6 +15,8 @@ import places
 RATE = 32000
 DIR = places.SOUNDS
 NOTES = (523.25, 587.33, 659.25, 783.99, 880.0)
+LONGEST = 10                                   # seconds that your own sound may play
+FAILED = set()                                 # your own sounds that could not be played
 PLAYER = shutil.which("afplay" if places.MAC else "paplay")
 
 
@@ -63,6 +65,16 @@ def save(name, data):
     os.replace(path + ".tmp", path)
 
 
+def chime_note(n):
+    return tone([(n, 1, .9), (n * 2.76, .4, .35), (n * 5.4, .15, .1)], 2.2)
+
+
+def note_name(semitones):
+    """The sound for a chime tube tuned this far above C. The usual five are made at the start, others when needed."""
+    usual = (0, 2, 4, 7, 9)
+    return f"chime{usual.index(semitones)}" if semitones in usual else f"chime_note_{semitones}"
+
+
 def build():
     os.makedirs(DIR, exist_ok=True)
     f = 620
@@ -77,7 +89,7 @@ def build():
         "whoosh": lambda: noise(.5, .12, .12),
     }
     for i, n in enumerate(NOTES):
-        jobs[f"chime{i}"] = lambda n=n: tone([(n, 1, .9), (n * 2.76, .4, .35), (n * 5.4, .15, .1)], 2.2)
+        jobs[f"chime{i}"] = lambda n=n: chime_note(n)
     for name, job in jobs.items():
         if not os.path.exists(os.path.join(DIR, name + ".wav")):
             save(name, job())
@@ -140,7 +152,73 @@ def play_now(path, vol):
         print("Could not play a sound:", e, file=sys.stderr)
 
 
+def make_note(name):
+    with _making:
+        if not os.path.exists(os.path.join(DIR, name + ".wav")):
+            os.makedirs(DIR, exist_ok=True)
+            save(name, chime_note(NOTES[0] * 2 ** (int(name.rsplit("_", 1)[1]) / 12)))
+
+
+def prepare(names):
+    """Makes notes ahead of time, so the first ring is not late."""
+    names = [n for n in names if n.startswith("chime_note_")]
+    threading.Thread(target=lambda: [make_note(n) for n in names], daemon=True).start()
+
+
 def play(name, vol=.7):
     path = os.path.join(DIR, name + ".wav")
-    if os.path.exists(path):
-        threading.Thread(target=play_now, args=(path, max(.05, min(1, vol))), daemon=True).start()
+
+    def run():
+        if name.startswith("chime_note_"):
+            make_note(name)
+        play_now(path, max(.05, min(1, vol)))
+    if os.path.exists(path) or name.startswith("chime_note_"):
+        threading.Thread(target=run, daemon=True).start()
+
+
+def play_media(path, vol):
+    """Windows' own player, which reads more kinds of file than play_windows."""
+    import ctypes as C
+    mci = C.WinDLL("winmm").mciSendStringW
+    mci.argtypes = [C.c_wchar_p, C.c_wchar_p, C.c_uint, C.c_void_p]
+    name, answer = f"charm{threading.get_ident()}", C.create_unicode_buffer(64)
+
+    def ask(command):
+        error = mci(command, answer, 64, None)
+        if error:
+            raise OSError(f"Windows could not play it (error {error})")
+        return answer.value
+    ask(f'open "{path}" type mpegvideo alias {name}')
+    try:
+        ask(f"setaudio {name} volume to {int(1000 * vol)}")
+        ask(f"play {name}")
+        end = time.monotonic() + LONGEST
+        while time.monotonic() < end and ask(f"status {name} mode") == "playing":
+            time.sleep(.05)
+    finally:
+        mci(f"close {name}", None, 0, None)
+
+
+def play_own(path, vol=.7):
+    """Plays your own sound. It does not start again while it is still playing."""
+    def run():
+        try:
+            if places.WIN:
+                play_media(path, vol)
+            elif PLAYER:
+                level = ["-v", f"{vol:.2f}"] if places.MAC else [f"--volume={int(65536 * vol)}"]
+                subprocess.run([PLAYER, *level, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=LONGEST, check=True)
+        except subprocess.TimeoutExpired:
+            pass                               # long enough
+        except (OSError, subprocess.CalledProcessError) as e:
+            print("Could not play your sound:", e, file=sys.stderr)
+            FAILED.add(path)
+        finally:
+            _playing.discard(path)
+    if path not in _playing:
+        _playing.add(path)
+        threading.Thread(target=run, daemon=True).start()
+
+
+_playing, _making = set(), threading.Lock()

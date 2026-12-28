@@ -6,7 +6,7 @@ mkdir -p build
 root=$(mktemp -d build/deb.XXXXXX)
 app="$root/usr/share/desktop-charms"
 mkdir -p "$app/gnome-extension" "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications"
-install -m 644 art.py bridge.py core.py gtk_app.py places.py sound.py toolkit.py README.md "$app"
+install -m 644 art.py bridge.py core.py gtk_app.py own.py places.py sound.py toolkit.py README.md "$app"
 install -m 644 gnome-extension/* "$app/gnome-extension"
 install -m 755 charms.py "$app"
 ln -s ../share/desktop-charms/charms.py "$root/usr/bin/desktop-charms"
@@ -24,7 +24,7 @@ Package: desktop-charms
 Version: $1
 Architecture: all
 Maintainer: AdiAgar <AdiAgar@users.noreply.github.com>
-Depends: python3 (>= 3.8), python3-gi, python3-cairo, gir1.2-gtk-3.0
+Depends: python3 (>= 3.8), python3-gi, python3-cairo, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0
 Recommends: pulseaudio-utils, libnotify-bin, fonts-noto-core
 Section: misc
 Priority: optional

@@ -7,6 +7,7 @@ import sys
 import time
 
 import art
+import own
 import places
 import sound
 from toolkit import cairo, text
@@ -33,6 +34,7 @@ class Charm:
         self.kind = data["kind"]
         self.name, self.w, self.h, self.thread = art.KINDS[self.kind]
         self.length = data.get("length", 90)
+        self.own = dict(data.get("own") or {})  # what its owner chose
         self.hung = data.get("hung") or time.time()
         self.lit = data.get("lit", True)
         self.ax = data["x"] * width
@@ -45,12 +47,29 @@ class Charm:
         self.bubble, self.bubble_t = "", 0
         self.rings = []
         self.s = dict(look=[0, 0], blink=0, lag=0, fresh=1, squash=0, shake=0, t=random.random() * 9, clap=0,
-                      shed=0, bare=2, roar=0, lit=float(self.lit), tubes=[0] * 5, glow=0)
+                      shed=0, bare=2, roar=0, lit=float(self.lit), tubes=[], glow=0)
         self.blinking = 0
-        self.tube_v = [0.0] * 5
+        self.tube_v = []
+        self.dress()
+
+    def dress(self):
+        """Applies what the owner chose."""
+        if self.kind == "chime":
+            o = self.own = own.design(self.own)
+            self.s.update(tubes=[0.0] * o["tubes"], colour=own.COLOURS[o["colour"]][1], tag=o["tag"])
+            self.tube_v = [0.0] * o["tubes"]
+        elif self.kind == "picture":
+            image = None
+            try:
+                image = text.load_picture(own.path(self.own["picture"]))
+                self.w, self.h = self.own["w"], self.own["h"] + 10
+            except Exception as e:             # shown as an empty frame
+                print("Could not show a picture:", e, file=sys.stderr)
+            self.s.update(image=image, w=self.w, h=self.h - 10, frame=self.own.get("frame", True))
 
     def dump(self, width):
-        return dict(kind=self.kind, x=self.ax / width, length=self.length, hung=self.hung, lit=self.lit)
+        d = dict(kind=self.kind, x=self.ax / width, length=self.length, hung=self.hung, lit=self.lit)
+        return dict(d, own=self.own) if self.own else d
 
     def center(self, scale, along=.5):
         d = self.h * scale * along
@@ -107,7 +126,7 @@ class Charm:
             self.vclap *= -.5
             self.struck = abs(self.vclap)
         s["clap"] = self.clap
-        for i in range(5):
+        for i in range(len(self.tube_v)):
             self.tube_v[i] += (-130 * s["tubes"][i] - 2.6 * self.tube_v[i]) * dt
             s["tubes"][i] += self.tube_v[i] * dt
 
@@ -207,7 +226,7 @@ Charm.was_busy = False
 
 class Show:
     """The charms, how they move and what they do. A window class adds:
-    place, redraw, redraw_area, set_input, later, cancel, cursor, notify and quit."""
+    place, redraw, redraw_area, set_input, later, cancel, cursor, notify, ask_file, ask_text and quit."""
 
     def load(self):
         self.cfg = json.loads(json.dumps(DEFAULTS))
@@ -484,16 +503,32 @@ class Show:
             c.vclap -= side * 7
         self.play("bell", vol)
 
-    def strum(self, c, vol=.6):
+    def play_own(self, c, vol=.7):
+        """Plays the charm's own sound. False if it has none, or it can't be played."""
+        path = own.path(c.own.get("sound"))
+        if not path or path in sound.FAILED:
+            return False
+        if self.cfg["sound"]:
+            sound.play_own(path, vol)
+        return True
+
+    def strum(self, c, vol=.6, tune=False):
         if time.time() - c.last_ring < .3:
             return
         c.last_ring = time.time()
-        for n, i in enumerate(random.sample(range(5), 4)):
+        _, notes, order = own.TUNES[c.own["tune"]]
+        tubes = len(c.tube_v)
+        # low tubes on the left; with few tubes, notes past the last one wrap round
+        order = [i % tubes for i in order] if tune and order else random.sample(range(tubes), min(4, tubes))
+        mine = self.play_own(c, vol)
+        for n, i in enumerate(order):
             def hit(i=i):
-                c.tube_v[i] += random.choice((-1, 1)) * 2.2
-                self.play(f"chime{i}", vol)
+                if i < len(c.tube_v):          # the design may have changed meanwhile
+                    c.tube_v[i] += random.choice((-1, 1)) * 2.2
+                if not mine:
+                    self.play(sound.note_name(notes[i]), vol)
                 self.wake()
-            self.later(1 + n * 130, hit)
+            self.later(1 + n * (190 if tune and c.own["tune"] != "breeze" else 130), hit)
 
     def activate(self, c, double=False):
         sc = self.cfg["scale"]
@@ -532,7 +567,7 @@ class Show:
             self.play("pop" if c.lit else "whoosh", .4)
         elif c.kind == "chime":
             c.vx += random.choice((-110, 110))
-            self.strum(c)
+            self.strum(c, tune=True)
         elif c.kind == "rakshas":
             c.s["roar"] = 1
             c.va += random.choice((-5, 5))
@@ -544,8 +579,77 @@ class Show:
             self.burst(x, c.center(sc, .27)[1], 14, "star", [(.8, .9, 1), (1, .95, .7), (.75, .7, 1)], 110, 25, 6, 1.8)
             c.say(random.choice(BLESSINGS), 4.5)
             self.play("magic", .45)
+        elif c.kind == "picture":
+            c.s["squash"] = 1
+            c.va += random.choice((-4, 4))
+            self.burst(x, y, 12, "star", [(1, .85, .35), (1, .95, .7), (.95, .6, .75)], 130, 60, 5, 1.2)
+            if c.own.get("tag"):
+                c.say(c.own["tag"])
+            if not self.play_own(c):
+                self.play("pop", .5)
         self.save()
         self.wake()
+
+    # ---- your own things --------------------------------------------------
+    def redesign(self, c, **changes):
+        c.own.update(changes)
+        c.dress()
+        self.save()
+        self.redraw()
+        self.wake()
+
+    def try_design(self, c, **changes):
+        self.redesign(c, **changes)
+        sound.prepare(sound.note_name(n) for n in own.TUNES[c.own["tune"]][1])
+        c.last_ring = 0
+        self.strum(c, tune=True)
+
+    def hang_chime(self):
+        c = self.add_charm("chime", own=own.surprise({}))
+        c.say("A new chime! Right-click it to design your own.", 6)
+
+    def hang_picture(self):
+        def chosen(source):
+            got = own.keep_picture(source)
+            if not got:
+                self.charms[0].say("I couldn't open that picture. Try a PNG or JPG.", 5)
+                self.wake()
+                return
+            c = self.add_charm("picture", own=got)
+            c.say("Right-click me to give me words or a sound.", 5)
+        self.ask_file("Choose a picture to hang", "Pictures", own.PICTURES, chosen)
+
+    def choose_sound(self, c):
+        def chosen(source):
+            name = own.keep_sound(source)
+            if c not in self.charms or not name:
+                own.forget(name)
+                (c if c in self.charms else self.charms[0]).say(
+                    "I can't use that sound. Try a WAV or MP3 under 30 MB.", 5)
+                self.wake()
+                return
+            old = c.own.get("sound")
+            self.redesign(c, sound=name)
+            own.forget(old)
+            c.say("This is my sound now!" if self.cfg["sound"] else "Saved. Turn on Sound in the menu to hear it.")
+            self.play_own(c)
+            self.later(1500, check)
+
+        def check():
+            if own.path(c.own.get("sound")) in sound.FAILED:
+                c.say("I can't play that sound. Try a WAV file.", 5)
+                self.wake()
+        self.ask_file("Choose a sound", "Sounds", own.SOUNDS, chosen)
+
+    def drop_sound(self, c):
+        old = c.own.pop("sound", None)
+        self.redesign(c)
+        own.forget(old)
+
+    def write_tag(self, c):
+        chime = c.kind == "chime"
+        self.ask_text("Name on the tag" if chime else "What should it say when clicked?", c.own.get("tag", ""),
+                      lambda words: self.redesign(c, tag=" ".join(words.split())[:14 if chime else 120]))
 
     def refresh(self, c):
         c.hung = time.time()
@@ -658,9 +762,31 @@ class Show:
             self.wake()
 
     # ---- menu -------------------------------------------------------------
-    def menu_items(self, c):
+    def own_items(self, c):
+        """Menu entries for what the owner of this charm can choose."""
+        def pick(options, now, fn):
+            return [(("● " if key == now else "    ") + label, lambda key=key: fn(key)) for key, label in options]
+        o, items = c.own, []
+        if c.kind == "chime":
+            items.append(("Design this chime", [
+                ("Tubes", pick([(n, str(n)) for n in own.TUBES], o["tubes"], lambda v: self.try_design(c, tubes=v))),
+                ("Colour", pick([(k, v[0]) for k, v in own.COLOURS.items()], o["colour"],
+                                lambda v: self.redesign(c, colour=v))),
+                ("Tune", pick([(k, v[0]) for k, v in own.TUNES.items()], o["tune"], lambda v: self.try_design(c, tune=v))),
+                ("Name on the tag…", lambda: self.write_tag(c)),
+                ("Surprise me", lambda: self.try_design(c, **own.surprise({})))]))
+        elif c.kind == "picture":
+            items.append(("What it says…", lambda: self.write_tag(c)))
+        if c.kind in ("chime", "picture"):
+            items.append(("Choose your own sound…", lambda: self.choose_sound(c)))
+            if o.get("sound"):
+                items.append(("Use the usual sound", lambda: self.drop_sound(c)))
+        return items
+
+    def menu_items(self, c, about=True):
         """None is a separator, (label, function) an entry, (label, bool, function) a tick box and
-        (label, list) a submenu. An entry without a function is a heading."""
+        (label, list) a submenu. An entry without a function is a heading.
+        Without `about`, entries for this one charm are left out."""
         cfg = self.cfg
 
         def setting(key):
@@ -677,13 +803,16 @@ class Show:
             self.save()
             self.wake()
 
-        items = [(c.name, None)]
-        if c.kind == "nimbu":
+        items = [(c.name, None)] if about else []
+        if about and c.kind == "nimbu":
             items.append(("Hang a fresh one", lambda: self.refresh(c)))
-        if len(self.charms) > 1:
+        if about:
+            items += self.own_items(c)
+        if about and len(self.charms) > 1:
             items.append(("Remove this charm", lambda: self.remove_charm(c)))
         items += [
-            ("Add a charm", [(info[0], lambda k=kind: self.add_charm(k)) for kind, info in art.KINDS.items()]),
+            ("Add a charm", [(info[0], lambda k=kind: self.add_charm(k)) for kind, info in art.KINDS.items() if kind != "picture"]),
+            ("Hang your own", [("Wind chime", self.hang_chime), ("Picture…", self.hang_picture)]),
             ("Size", [(("● " if abs(cfg["scale"] - v) < .01 else "    ") + label, lambda v=v: resize(v))
                       for label, v in (("Small", .6), ("Medium", .8), ("Large", 1.05), ("Extra large", 1.35))]),
             None,
@@ -704,16 +833,20 @@ class Show:
             ("Quit", self.quit)]
         return items
 
-    def add_charm(self, kind):
+    def add_charm(self, kind, **data):
         # hang it in the middle of the widest free gap
         xs = sorted([0, self.width] + [c.ax for c in self.charms])
         gap, left = max((b - a, a) for a, b in zip(xs, xs[1:]))
-        self.charms.append(Charm(dict(kind=kind, x=(left + gap / 2) / self.width, length=random.randint(70, 130)), self.width))
+        c = Charm(dict(data, kind=kind, x=(left + gap / 2) / self.width, length=random.randint(70, 130)), self.width)
+        self.charms.append(c)
         self.save()
         self.wake()
+        return c
 
     def remove_charm(self, c):
         self.charms.remove(c)
+        own.forget(c.own.get("sound"))
+        own.forget(c.own.get("picture"))
         self.redraw()
         self.save()
         self.wake()

@@ -40,6 +40,8 @@ import sound
 assert places.CONFIG.startswith(TMP), places.CONFIG
 played = []
 sound.play = lambda name, vol=.7: played.append(name)
+play_own = sound.play_own
+sound.play_own = lambda path, vol=.7: played.append(path)
 core.random.seed(4)
 
 if toolkit.QT:
@@ -162,6 +164,118 @@ strip.cfg["timers"].append([time.time() + .2, "1 min"])
 pump(1.5)
 assert "bell" in played and not strip.cfg["timers"]
 
+# hang your own: a chime you design, a picture and a sound
+import struct
+import wave
+import zlib
+import own
+
+
+def png(path, w, h, pixel):
+    rows = b"".join(b"\0" + b"".join(bytes(pixel(x, y)) for x in range(w)) for y in range(h))
+    parts = ((b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)), (b"IDAT", zlib.compress(rows)), (b"IEND", b""))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + b"".join(
+            struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d)) for k, d in parts))
+
+
+def entry(items, *names):
+    for name in names:
+        items = next(i[1] for i in items if i and i[0].replace("● ", "").strip() == name)
+    return items
+
+
+photo, sticker, tune = (os.path.join(TMP, n) for n in ("a photo.png", "sticker.png", "my tune.wav"))
+png(photo, 600, 300, lambda x, y: (x % 256, y % 256, 90, 255))
+png(sticker, 60, 90, lambda x, y: (250, 200, 40, 255 if 15 < x < 45 else 0))
+with wave.open(tune, "wb") as f:
+    f.setparams((1, 2, 32000, 0, "NONE", ""))
+    f.writeframes(struct.pack("<6400h", *(int(9000 * core.math.sin(i / 12)) for i in range(6400))))
+
+strip.remove_charm(next(c for c in strip.charms if c.kind == "chime"))  # its notes would mix with ours
+answers = []
+strip.ask_file = lambda title, kind, endings, done: done(answers.pop(0))
+strip.ask_text = lambda title, value, done: done(answers.pop(0))
+entry(strip.menu_items(nimbu), "Hang your own", "Wind chime")()
+chime = strip.charms[-1]
+for tubes in own.TUBES:
+    entry(strip.menu_items(chime), "Design this chime", "Tubes", str(tubes))()
+    pump(.05)
+    assert len(chime.s["tubes"]) == len(chime.tube_v) == tubes
+for look, (label, _) in own.COLOURS.items():
+    entry(strip.menu_items(chime), "Design this chime", "Colour", label)()
+    pump(.05)
+    assert chime.own["colour"] == look
+pump(1.5)                                      # let earlier notes finish
+played.clear()
+entry(strip.menu_items(chime), "Design this chime", "Tune", "Deep temple")()
+pump(1.5)
+heard = iter(played)                           # neighbours may bump it and add notes in between
+assert all(f"chime_note_{n}" in heard for n in (-12, -8, -3, -8, -12)), played
+answers.append("  Meera  का घर ")
+entry(strip.menu_items(chime), "Design this chime", "Name on the tag…")()
+assert chime.own["tag"] == "Meera का घर"
+
+answers.append(photo)
+entry(strip.menu_items(nimbu), "Hang your own", "Picture…")()
+framed = strip.charms[-1]
+answers.append(sticker)
+strip.hang_picture()
+clear = strip.charms[-1]
+assert framed.own["frame"] is True and clear.own["frame"] is False
+assert abs(framed.own["w"] / framed.own["h"] - 2) < .1 and framed.s["image"] and clear.s["image"]
+for q in (chime, framed):
+    answers.append(tune)
+    entry(strip.menu_items(q), "Choose your own sound…")()
+    played.clear()
+    q.last_ring = 0
+    strip.activate(q)
+    pump(1.2)
+    assert own.path(q.own["sound"]) in played and not any(p.startswith("chime") for p in played), played
+os.remove(photo)                               # the charm keeps its own copy
+os.remove(tune)
+again = core.Charm(json.loads(json.dumps(framed.dump(strip.width))), strip.width)
+assert again.s["image"] and (again.w, again.h) == (framed.w, framed.h)
+core.Charm(dict(kind="chime", x=.5, own=dict(tubes=99, colour=7, tune=None)), strip.width)  # damaged settings
+assert core.Charm(dict(kind="picture", x=.5, own=dict(picture="../state.json")), strip.width).s["image"] is None
+count = len(strip.charms)
+broken = os.path.join(TMP, "broken.png")
+with open(broken, "wb") as f:
+    f.write(b"not a picture")
+answers.append(broken)
+strip.hang_picture()
+answers.append(broken)
+strip.choose_sound(framed)
+assert len(strip.charms) == count and framed.own["sound"]
+entry(strip.menu_items(chime), "Use the usual sound")()
+assert "sound" not in chime.own
+del strip.ask_file, strip.ask_text
+got = []                                       # the real dialogs
+strip.ask_text("Name", "before", got.append)
+pump(.4)
+if toolkit.QT:
+    strip.dialog.setTextValue("after")
+    strip.dialog.accept()
+else:
+    strip.dialog.response(Gtk.ResponseType.ACCEPT)
+pump(.2)
+assert got == (["after"] if toolkit.QT else ["before"]) and strip.dialog is None
+strip.ask_file("Choose", "Pictures", own.PICTURES, got.append)
+pump(.4)
+strip.dialog.reject() if toolkit.QT else strip.dialog.response(Gtk.ResponseType.CANCEL)
+pump(.2)
+assert len(got) == 1 and strip.dialog is None
+file = own.path(framed.own["sound"])
+if places.WIN:                                 # Windows' own player opens our copy
+    sound.play_media(file, .3)
+else:
+    play_own(file)
+    pump(.6)
+for q in (chime, framed, clear):
+    strip.remove_charm(q)
+pump(.3)
+assert places.WIN or os.listdir(places.OWN) == [], os.listdir(places.OWN)
+
 menu = strip.menu_items(nimbu)
 assert menu[0] == ("Nimbu mirchi", None)
 n = len(strip.charms)
@@ -264,7 +378,7 @@ if toolkit.QT:                                 # start, command and quit, as sep
     assert proc.wait(10) == 0
 
 sound.build()
-assert len(os.listdir(places.SOUNDS)) == 11
+assert len([f for f in os.listdir(places.SOUNDS) if f.endswith(".wav") and "note" not in f]) == 11
 if sys.platform == "win32":
     sound.play_windows(os.path.join(places.SOUNDS, "pop.wav"), .5)
 print("All checks passed", "(Qt)" if toolkit.QT else "(GTK)")

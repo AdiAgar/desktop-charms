@@ -24,6 +24,7 @@ else:
 
 CONFIG = os.path.join(_config, NAME, "state.json")
 SOUNDS = os.path.join(_cache, NAME, "v1")
+OWN = os.path.join(_config, NAME, "own")       # copies of your own pictures and sounds
 AGENT = os.path.join(HOME, "Library", "LaunchAgents", "in.fun.DesktopCharms.plist")
 AUTOSTART = os.path.join(_config, "autostart", "desktop-charms.desktop")
 

@@ -7,7 +7,7 @@ import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Pango", "1.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, Pango, PangoCairo
+from gi.repository import Gdk, GdkPixbuf, Pango, PangoCairo
 
 _gtk = C.CDLL("libgtk-3.so.0")
 _gdk = C.CDLL("libgdk-3.so.0")
@@ -67,6 +67,33 @@ def show_layout(ctx, layout):
     cr = P.from_address(id(ctx) + object.__basicsize__).value  # cairo_t* follows PyObject_HEAD
     _pc.pango_cairo_update_layout(cr, _ptr(layout))
     _pc.pango_cairo_show_layout(cr, _ptr(layout))
+
+
+def shrink_picture(source, target, size):
+    """Saves a small PNG copy. Returns its width, height and whether parts of it are clear."""
+    pic = GdkPixbuf.Pixbuf.new_from_file(source).apply_embedded_orientation()
+    w, h = pic.get_width(), pic.get_height()
+    k = min(1, size / max(w, h))
+    pic = pic.scale_simple(max(1, round(w * k)), max(1, round(h * k)), GdkPixbuf.InterpType.HYPER)
+    data, line = pic.get_pixels(), pic.get_rowstride()
+    clear = pic.get_has_alpha() and any(
+        data[y * line + x * 4 + 3] < 250
+        for y in range(0, pic.get_height(), 4) for x in range(0, pic.get_width(), 4))
+    pic.savev(target, "png", [], [])
+    return pic.get_width(), pic.get_height(), clear
+
+
+def load_picture(path):
+    return cairo.ImageSurface.create_from_png(path)
+
+
+def draw_picture(ctx, pic, x, y, w, h):
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(w / pic.get_width(), h / pic.get_height())
+    ctx.set_source_surface(pic, 0, 0)
+    ctx.paint()
+    ctx.restore()
 
 
 def layout(string, width):

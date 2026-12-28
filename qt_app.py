@@ -7,7 +7,7 @@ import time
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, QMenu, QSystemTrayIcon, QWidget
 
 import art
 import places
@@ -56,6 +56,11 @@ elif places.MAC:
         if win:                                # every desktop, and still while Mission Control is open
             _send(win, b"setCollectionBehavior:", 1 | 1 << 4 | 1 << 6, types=(ctypes.c_ulong,))
 
+    def come_forward():
+        """An app without a Dock icon has to ask before its dialogs can be typed in."""
+        app = _send(_o.objc_getClass(b"NSApplication"), b"sharedApplication", result=ctypes.c_void_p)
+        _send(app, b"activateIgnoringOtherApps:", True, types=(ctypes.c_bool,))
+
     def set_passes_clicks(widget, on):
         win = _native(widget)
         if win:
@@ -66,6 +71,11 @@ else:                                          # only for trying the Qt version 
         pass
 
     def set_passes_clicks(widget, on):
+        pass
+
+
+if not places.MAC:
+    def come_forward():
         pass
 
 
@@ -98,7 +108,7 @@ class Strip(Show, QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self.setMouseTracking(True)
-        self.rects, self.passing, self.menu, self.away = [], None, None, 0
+        self.rects, self.passing, self.menu, self.away, self.dialog = [], None, None, 0, None
         self.seen, self.seen_at = None, 0
         self.load()
         self.show()
@@ -173,6 +183,37 @@ class Strip(Show, QWidget):
 
     def notify(self, message):
         self.tray.showMessage("Desktop Charms", message)
+
+    def ask_file(self, title, kind, endings, done):
+        d = QFileDialog(None, title, "", f"{kind} ({' '.join('*.' + e for e in endings)})")
+        d.setFileMode(QFileDialog.FileMode.ExistingFile)
+        self.show_dialog(d, lambda: d.selectedFiles()[0], done)
+
+    def ask_text(self, title, value, done):
+        d = QInputDialog(None)
+        d.setWindowTitle("Desktop Charms")
+        d.setLabelText(title)
+        d.setTextValue(value)
+        self.show_dialog(d, d.textValue, done)
+
+    def show_dialog(self, d, answer, done):
+        if self.dialog:
+            self.dialog.reject()
+        self.dialog = d
+
+        def closed(result):
+            value = answer() if result == QDialog.DialogCode.Accepted else None
+            if self.dialog is d:
+                self.dialog = None
+            d.deleteLater()
+            if value is not None:
+                done(value)
+        d.finished.connect(closed)
+        d.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        come_forward()
+        d.show()
+        d.raise_()
+        d.activateWindow()
 
     def quit(self):
         self.tray.hide()
@@ -265,11 +306,10 @@ class Strip(Show, QWidget):
 
     def fill_tray(self):
         self.tray_menu.clear()
-        items = self.menu_items(self.charms[0])
+        items = self.menu_items(self.charms[0], about=False)
         if self.cfg["rolled"]:
             items = [("Roll down", lambda: self.set_rolled(False)) if i and i[0] == "Roll up" else i for i in items]
-        # entries about one charm make no sense here
-        self.build(self.tray_menu, [i for i in items[1:] if not i or i[0] not in ("Hang a fresh one", "Remove this charm")])
+        self.build(self.tray_menu, items)
 
     def popup(self, c, pos):
         self.menu, self.away = QMenu(self), 0

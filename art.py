@@ -14,6 +14,7 @@ KINDS = {
     "chime": ("Wind chime", 96, 160, (.45, .30, .18)),
     "rakshas": ("Nazar battu", 116, 122, (.10, .10, .10)),
     "dream": ("Dreamcatcher", 96, 176, (.48, .32, .22)),
+    "picture": ("Your own picture", 112, 112, (.72, .50, .16)),
 }
 
 
@@ -370,18 +371,60 @@ def diya(c, s):
     c.fill()
 
 
+def plate(c, x, y, w, h, r):
+    """The outline of a box with round corners."""
+    c.new_path()
+    for px, py, a in ((x + w - r, y + r, -TAU / 4), (x + w - r, y + h - r, 0), (x + r, y + h - r, TAU / 4), (x + r, y + r, TAU / 2)):
+        c.arc(px, py, r, a, a + TAU / 4)
+    c.close_path()
+
+
+def picture(c, s):
+    """Your own picture. One without clear parts gets round corners and a brass frame."""
+    w, h, top = s["w"], s["h"], 10
+    c.save()
+    k = 1 + .08 * math.sin(s["squash"] * 9) * s["squash"]
+    c.translate(0, top)
+    c.scale(k, 2 - k)
+    if s["frame"] or not s["image"]:
+        c.save()
+        plate(c, -w / 2, 0, w, h, 9)
+        c.clip_preserve()
+        c.set_source_rgba(.16, .13, .20, 1)
+        c.fill()
+        if s["image"]:
+            text.draw_picture(c, s["image"], -w / 2, 0, w, h)
+        c.restore()
+        plate(c, -w / 2, 0, w, h, 9)
+        c.set_source(brass(-w / 2, w / 2))
+        c.set_line_width(4)
+        c.stroke()
+    else:
+        text.draw_picture(c, s["image"], -w / 2, 0, w, h)
+    c.restore()
+    c.set_source_rgba(.72, .50, .16, 1)
+    c.set_line_width(2)
+    c.arc(0, 5, 4, 0, TAU)
+    c.stroke()
+
+
 def chime(c, s):
     for x in (-34, 34):
         line(c, (.4, .28, .18, 1), 1.5, (0, 2), (x, 28))
     line(c, (.4, .28, .18, 1), 1.3, (0, 0), (0, 142))
-    for i in range(5):
-        x, h = -32 + i * 16, 66 + (i * 7 if i < 3 else (4 - i) * 7 + 5)
+    n, col, tag = len(s["tubes"]), s["colour"], s["tag"]
+    half = min(4.2, 64 / (n - 1) * .36)
+    for i in range(n):
+        along = i / (n - 1)
+        x, h = -32 + along * 64, 66 + 14 * (1 - abs(2 * along - 1)) + (5 if along > .5 else 0)
+        metal = col[i % len(col)] if isinstance(col[0], tuple) else col
         c.save()
         c.translate(x, 33)
         c.rotate(s["tubes"][i] + s["lag"] * .3)
         line(c, (.35, .25, .15, 1), 1, (0, 0), (0, 10))
-        c.rectangle(-4.2, 9, 8.4, h)
-        c.set_source(linear(-4.2, 4.2, (0, (.40, .46, .54)), (.35, (.97, .99, 1)), (.6, (.70, .76, .83)), (1, (.32, .37, .45))))
+        c.rectangle(-half, 9, 2 * half, h)
+        c.set_source(linear(-half, half, (0, mix(metal, (0, 0, 0), .42)), (.35, mix(metal, (1, 1, 1), .88)),
+                            (.6, metal), (1, mix(metal, (0, 0, 0), .55))))
         c.fill()
         c.restore()
     c.save()
@@ -393,6 +436,18 @@ def chime(c, s):
     c.save()
     c.translate(s["lag"] * 14, 118)
     bead(c, 0, 0, 7, (.60, .36, .18))
+    if tag:                                    # a wooden tag with your words, in place of the small sail
+        plate(c, -36, 13, 72, 25, 6)
+        c.set_source(linear(-36, 36, (0, (.80, .55, .30)), (.4, (.93, .72, .45)), (1, (.70, .45, .23))))
+        c.fill_preserve()
+        c.set_source_rgba(.38, .22, .10, 1)
+        c.set_line_width(1.4)
+        c.stroke()
+        c.translate(0, 25.5)
+        text.fit(c, tag, 62, 15, (.26, .13, .05))
+        c.new_path()
+        c.restore()
+        return
     c.move_to(0, 12)
     c.line_to(9, 26)
     c.line_to(0, 41)
@@ -631,7 +686,8 @@ def rakshas(c, s):
     both(nose)
 
 
-DRAW = dict(rakshas=rakshas, eye=eye, nimbu=nimbu, bell=bell, marigold=marigold, diya=diya, chime=chime, dream=dream)
+DRAW = dict(rakshas=rakshas, eye=eye, nimbu=nimbu, bell=bell, marigold=marigold, diya=diya, chime=chime, dream=dream,
+            picture=picture)
 
 
 def particle(c, p):

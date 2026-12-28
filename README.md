@@ -10,6 +10,7 @@ Hang an evil eye, nimbu mirchi, temple bell, marigold garland, diya, wind chime,
 
 - **Always on the edge:** drag a charm anywhere along the top, or pull it down and let go.
 - **Out of your way:** let clicks pass through the charms, or roll them all up into a small tab.
+- **Your own:** design a wind chime, give it your own sound, or hang any picture as a charm.
 - **A little useful:** the bell can ring a timer or strike the hour, and the nimbu mirchi dries out over a week until you hang a fresh one.
 
 ![All eight charms](docs/charms.png)
@@ -52,7 +53,15 @@ The Windows and Mac apps are not signed with a paid developer certificate, so th
 | Scroll on a charm | Shorter or longer thread |
 | Double-click the nimbu mirchi | Hangs a fresh one (it dries out over a week) |
 | Turn on Click-through (right-click menu) | Clicks go to the window behind; the gold bead at the top still drags, opens the menu, and turns it off with a click |
-| Right-click | Add or remove charms, size, timers, sound, breeze, hourly bell, start at login, roll up, quit |
+| Right-click | Add or remove charms, hang your own, size, timers, sound, breeze, hourly bell, start at login, roll up, quit |
+
+**Hang your own:** right-click any charm and choose **Hang your own**.
+
+- **Wind chime:** right-click the new chime and choose **Design this chime** for 3 to 8 tubes, a colour, a tune and a name on the tag.
+- **Picture:** PNG, JPG, WebP, GIF or BMP. Pictures with a clear background hang as they are; others get a brass frame. You can also choose what it says when clicked.
+- **Sound:** chimes and pictures can play your own WAV or MP3 (also OGG and FLAC on Linux, M4A and AIFF on Mac), for up to 10 seconds.
+
+The charms keep their own copies, so you can move or delete the originals.
 
 On Windows and Mac the same menu is on the evil eye in the system tray or menu bar. On a Mac the charms hang just below the menu bar.
 
@@ -64,6 +73,7 @@ Commands: `--gust` blows wind, `--ring` rings the bell, `--click-through` turns 
 |---|---|
 | `charms.py` | Starts the app |
 | `core.py` | Movement, clicks, timers and menu, the same everywhere |
+| `own.py` | Your own chimes, pictures and sounds |
 | `art.py`, `sound.py` | Draw the charms and make the sounds |
 | `gtk_app.py`, `bridge.py` | The Linux window |
 | `gnome-extension/` | Tells the Linux version where the cursor is |

@@ -4,8 +4,8 @@ As in cairo, changing the scale or rotation does not move path points already ad
 import functools
 import math
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import (QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen,
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen,
                            QRadialGradient, QTextLayout, QTextOption, QTransform)
 
 LINE_CAP_ROUND = Qt.PenCapStyle.RoundCap
@@ -174,6 +174,45 @@ class Context:
     def clip(self):
         self.clip_preserve()
         self.new_path()
+
+
+# ---- pictures ---------------------------------------------------------------
+def shrink_picture(source, target, size):
+    """Saves a small PNG copy. Returns its width, height and whether parts of it are clear."""
+    reader = QImageReader(source)
+    reader.setAutoTransform(True)              # photos may be stored sideways
+    reader.setDecideFormatFromContent(True)
+    pic = reader.read()
+    if pic.isNull():
+        raise ValueError(reader.errorString())
+    if max(pic.width(), pic.height()) > size:
+        pic = pic.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+    clear = pic.hasAlphaChannel() and any(
+        pic.pixelColor(x, y).alpha() < 250 for y in range(0, pic.height(), 4) for x in range(0, pic.width(), 4))
+    if not pic.save(target, "PNG"):
+        raise OSError("could not save the copy")
+    return pic.width(), pic.height(), clear
+
+
+def load_picture(path):
+    """The picture, and ever smaller copies: Qt draws a much reduced picture roughly."""
+    pic = QImage(path)
+    if pic.isNull():
+        raise OSError("could not read " + path)
+    sizes = [pic.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)]
+    while min(sizes[-1].width(), sizes[-1].height()) > 32:
+        sizes.append(sizes[-1].scaled(sizes[-1].width() // 2, sizes[-1].height() // 2, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                      Qt.TransformationMode.SmoothTransformation))
+    return sizes
+
+
+def draw_picture(c, sizes, x, y, w, h):
+    c._aim()
+    t = c.p.deviceTransform()
+    real = w * math.hypot(t.m11(), t.m12())
+    pic = next((s for s in reversed(sizes) if s.width() >= real), sizes[0])
+    c.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    c.p.drawImage(QRectF(x, y, w, h), pic)
 
 
 # ---- text -------------------------------------------------------------------
